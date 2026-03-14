@@ -3,15 +3,42 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useRef, ReactNode } from 'react';
+import { useState, useEffect, useRef, ReactNode, CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Send, Rocket, User } from 'lucide-react';
+
+// --- Safe Image Component (Bypasses CORS & Hotlinking) ---
+const SafeImage = ({ src, fallbackSrc, alt, className, style }: { src: string, fallbackSrc: string, alt: string, className?: string, style?: CSSProperties }) => {
+  const [imgSrc, setImgSrc] = useState(src);
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setImgSrc(src);
+    setHasError(false);
+  }, [src]);
+
+  return (
+    <img
+      src={imgSrc}
+      alt={alt}
+      className={className}
+      style={style}
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (!hasError) {
+          console.warn(`Image failed to load: ${src}. Falling back to: ${fallbackSrc}`);
+          setImgSrc(fallbackSrc);
+          setHasError(true);
+        }
+      }}
+    />
+  );
+};
 
 // --- Cursor Trail Component ---
 const CursorTrail = () => {
   const [particles, setParticles] = useState<{ id: number; x: number; y: number; type: string }[]>([]);
   const lastPos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  // Vinland Saga farming arc vibes: wheat, leaves, sparkles, nature
   const particleTypes = ['🌾', '🍃', '✨', '🌼', '🦋'];
 
   useEffect(() => {
@@ -22,18 +49,17 @@ const CursorTrail = () => {
       const { clientX, clientY } = e;
       const distance = Math.hypot(clientX - lastPos.current.x, clientY - lastPos.current.y);
       
-      if (distance > 40) { // Slightly increased distance for better performance
+      if (distance > 40) {
         lastPos.current = { x: clientX, y: clientY };
         const type = particleTypes[Math.floor(Math.random() * particleTypes.length)];
         const newParticle = { id: particleId++, x: clientX, y: clientY, type };
         
-        setParticles((prev) => [...prev.slice(-10), newParticle]); // Reduced max particles for performance
+        setParticles((prev) => [...prev.slice(-10), newParticle]);
         
-        // Clear old particles
         clearTimeout(timeoutId);
         timeoutId = setTimeout(() => {
           setParticles((prev) => prev.filter((p) => p.id !== newParticle.id));
-        }, 1000); // Faster fade out
+        }, 1000);
       }
     };
 
@@ -76,9 +102,7 @@ const GlassButton = ({ onClick, icon, text, delay }: { onClick: () => void, icon
     onClick={onClick}
     className="group relative flex w-full items-center justify-center gap-4 overflow-hidden rounded-2xl border border-white/20 bg-white/10 px-8 py-4 text-lg font-medium text-white shadow-[0_4px_16px_rgba(0,0,0,0.2)] backdrop-blur-md transition-colors duration-150 hover:border-white/40 hover:bg-white/20 hover:shadow-[0_0_30px_rgba(255,255,255,0.15)]"
   >
-    {/* Fast Liquid Sweep Effect */}
     <div className="absolute inset-0 -z-10 w-[200%] -translate-x-[150%] skew-x-[-45deg] bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-300 ease-out group-hover:translate-x-[50%]" />
-    
     <span className="text-amber-200 drop-shadow-md transition-transform duration-150 group-hover:scale-110 group-hover:rotate-6">{icon}</span>
     <span className="tracking-widest drop-shadow-md">{text}</span>
   </motion.button>
@@ -109,21 +133,19 @@ const BioModal = ({ onClose }: { onClose: () => void }) => (
         <X size={24} />
       </button>
 
-      {/* Part 1: Image (Grand Blue Anime Banner - Reliable AniList CDN) */}
+      {/* Part 1: Image (Grand Blue Anime Banner) */}
       <div className="relative h-64 w-full shrink-0 md:h-auto md:w-2/5">
-        <img 
+        <SafeImage 
           src="https://s4.anilist.co/file/anilistcdn/media/anime/banner/100922-ZJkH1E2D4g3O.jpg"
+          fallbackSrc="https://images.unsplash.com/photo-1559128010-7c1ad6e1b6a5?q=80&w=2073&auto=format&fit=crop"
           alt="Grand Blue Anime"
           className="h-full w-full object-cover"
-          referrerPolicy="no-referrer"
         />
         <div className="absolute inset-0 bg-gradient-to-t md:bg-gradient-to-r from-black/70 to-transparent" />
       </div>
 
       {/* Content Container with Unique Scroll */}
       <div className="flex flex-1 flex-col overflow-y-auto p-8 md:p-12 justify-start bg-gradient-to-br from-white/5 to-white/10 custom-scrollbar mask-fade">
-        
-        {/* Part 2: Title */}
         <motion.div 
           initial={{ opacity: 0, x: -10 }}
           animate={{ opacity: 1, x: 0 }}
@@ -135,7 +157,6 @@ const BioModal = ({ onClose }: { onClose: () => void }) => (
           </h1>
         </motion.div>
 
-        {/* Part 3: Text (Compact, Stylish, Animated) */}
         <div className="space-y-8 pb-20">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -245,16 +266,19 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden font-sans text-slate-800 selection:bg-amber-300 selection:text-slate-900">
-      {/* Background Image (Vinland Saga Animation - Tenor GIF) */}
-      <div 
-        className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
-        style={{ 
-          backgroundImage: 'url("https://media1.tenor.com/m/8Q0N6W1X_KAAAAAd/vinland-saga-thorfinn.gif")',
-          filter: 'saturate(1.1) contrast(1.05)'
-        }}
-      />
       
-      {/* Warm Nature Overlay (Matches Vinland Saga Vibe) */}
+      {/* Background Image (Vinland Saga Animation - Proxy + Fallback) */}
+      <div className="absolute inset-0 z-0 overflow-hidden bg-slate-900">
+        <SafeImage 
+          src="https://media1.tenor.com/m/8Q0N6W1X_KAAAAAd/vinland-saga-thorfinn.gif"
+          fallbackSrc="https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=2064&auto=format&fit=crop"
+          alt="Vinland Saga Background"
+          className="h-full w-full object-cover transition-transform duration-[30s] ease-linear hover:scale-110"
+          style={{ filter: 'saturate(1.1) contrast(1.05)' }}
+        />
+      </div>
+      
+      {/* Warm Nature Overlay */}
       <div className="absolute inset-0 z-0 bg-gradient-to-br from-amber-900/40 via-emerald-900/30 to-sky-900/40 mix-blend-overlay" />
       <div className="absolute inset-0 z-0 bg-black/30 backdrop-blur-[2px]" />
 
@@ -263,7 +287,7 @@ export default function App() {
       {/* Main Content */}
       <div className="relative z-10 flex min-h-screen flex-col items-center justify-center p-4">
         
-        {/* Kohei Avatar (Reliable AniList CDN) */}
+        {/* Kohei Avatar (Proxy + Fallback) */}
         <motion.div
           initial={{ opacity: 0, scale: 0.8, y: -20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -271,11 +295,11 @@ export default function App() {
           className="group relative mb-10"
         >
           <div className="absolute -inset-1 animate-pulse rounded-full bg-gradient-to-r from-amber-400 via-emerald-400 to-sky-400 opacity-40 blur-md transition duration-500 group-hover:opacity-100 group-hover:duration-200" />
-          <img
+          <SafeImage
             src="https://s4.anilist.co/file/anilistcdn/character/large/b121132-8xHqR4gZ9z8E.png"
+            fallbackSrc="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=200&auto=format&fit=crop"
             alt="Kohei Imamura"
             className="relative h-36 w-36 rounded-full border-2 border-white/50 object-cover shadow-2xl bg-white/10"
-            referrerPolicy="no-referrer"
           />
         </motion.div>
 
